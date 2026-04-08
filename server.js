@@ -4,7 +4,6 @@ const express = require("express");
 const multer = require("multer");
 const XLSX = require("xlsx");
 const { nanoid } = require("nanoid");
-const { put, list } = require("@vercel/blob");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -31,12 +30,27 @@ function relUploadPathToPublicUrl(relPath) {
   return `/uploads/${String(relPath).replace(/^\/+/, "")}`;
 }
 
+function getBlob() {
+  try {
+    return require("@vercel/blob");
+  } catch (e) {
+    const err = new Error("Paquete @vercel/blob no disponible.");
+    err.cause = e;
+    throw err;
+  }
+}
+
 async function blobPutPublic(key, buffer, contentType) {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    throw new Error("Falta BLOB_READ_WRITE_TOKEN (Vercel Blob).");
+  }
+  const { put } = getBlob();
   const cleanKey = String(key).replace(/^\/+/, "");
   const res = await put(cleanKey, buffer, {
     access: "public",
     contentType: contentType || "application/octet-stream",
     addRandomSuffix: false,
+    token: process.env.BLOB_READ_WRITE_TOKEN,
   });
   return res.url;
 }
@@ -53,8 +67,14 @@ async function fetchJsonFromUrl(url, fallback) {
 
 async function blobGetJson(key, fallback) {
   try {
+    if (!process.env.BLOB_READ_WRITE_TOKEN) return fallback;
+    const { list } = getBlob();
     const cleanKey = String(key).replace(/^\/+/, "");
-    const res = await list({ prefix: cleanKey, limit: 10 });
+    const res = await list({
+      prefix: cleanKey,
+      limit: 10,
+      token: process.env.BLOB_READ_WRITE_TOKEN,
+    });
     const hit =
       (res && Array.isArray(res.blobs) && res.blobs.find((b) => b.pathname === cleanKey)) ||
       (res && Array.isArray(res.blobs) && res.blobs[0]) ||
@@ -99,6 +119,15 @@ const uploadImage = multer({
 });
 
 app.use(express.json({ limit: "2mb" }));
+
+app.get("/api/health", (_req, res) => {
+  res.json({
+    ok: true,
+    vercel: IS_VERCEL,
+    blobToken: IS_VERCEL ? !!process.env.BLOB_READ_WRITE_TOKEN : null,
+  });
+});
+
 app.use(express.static(path.join(ROOT, "public")));
 if (!IS_VERCEL) {
   app.use("/uploads", express.static(DATA_DIR));
