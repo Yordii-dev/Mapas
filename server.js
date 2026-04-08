@@ -16,8 +16,10 @@ const META_FILE = path.join(DATA_DIR, "excels.json");
 
 const IS_VERCEL = !!process.env.VERCEL;
 
-for (const dir of [DATA_DIR, EXCELS_DIR, COMMENTS_DIR]) {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+if (!IS_VERCEL) {
+  for (const dir of [DATA_DIR, EXCELS_DIR, COMMENTS_DIR]) {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  }
 }
 
 function toSafeFileName(name) {
@@ -65,6 +67,7 @@ async function blobGetJson(key, fallback) {
 }
 
 function ensureLocalDirs() {
+  if (IS_VERCEL) return;
   for (const dir of [DATA_DIR, EXCELS_DIR, COMMENTS_DIR]) {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   }
